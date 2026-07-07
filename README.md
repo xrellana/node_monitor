@@ -25,10 +25,20 @@ open http://localhost:3000
 ### Development Mode
 ```bash
 # Install dependencies and init database
-npm run build
+npm run setup
 
 # Start with auto-reload
 npm run dev
+```
+
+### Configuration
+```bash
+# Optional: change dashboard port
+PORT=8080 npm start
+
+# Optional: store SQLite somewhere else
+DB_PATH=/data/monitor.db npm run init-db
+DB_PATH=/data/monitor.db npm start
 ```
 
 ## 📊 Monitoring Capabilities
@@ -54,6 +64,9 @@ Agent Servers (via /api/metrics)
 server-monitor/
 ├── server.js                 # Express server
 ├── package.json              # Dependencies
+├── Dockerfile                # Container image
+├── docker-compose.yml        # Compose service
+├── deploy.sh                 # Local/Docker deploy helper
 ├── models/
 │   └── database.js           # Database operations
 ├── routes/
@@ -89,6 +102,12 @@ go run agent.go
 ```bash
 pip install flask flask-cors psutil GPUtil
 python agents/python/agent.py
+```
+
+Agent environment variables:
+```bash
+AGENT_PORT=5000
+SAMPLE_INTERVAL_SECONDS=5
 ```
 
 ## 🎯 Adding Servers

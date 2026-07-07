@@ -1,0 +1,11 @@
+services:
+  node-monitor:
+    build: .
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+      DB_PATH: /app/db/monitor.db
+    volumes:
+      - ./db:/app/db
+    restart: unless-stopped

@@ -6,7 +6,10 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"os"
 	"runtime"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v3/cpu"
@@ -35,10 +38,10 @@ type SystemInfo struct {
 }
 
 type CPUInfo struct {
-	Percent      float64    `json:"percent"`
-	Count        int        `json:"count"`
-	FrequencyMHz float64    `json:"frequency_mhz"`
-	LoadAverage  LoadAvg    `json:"load_average"`
+	Percent      float64 `json:"percent"`
+	Count        int     `json:"count"`
+	FrequencyMHz float64 `json:"frequency_mhz"`
+	LoadAverage  LoadAvg `json:"load_average"`
 }
 
 type LoadAvg struct {
@@ -58,11 +61,11 @@ type MemoryInfo struct {
 }
 
 type DiskInfo struct {
-	TotalGB float64  `json:"total_gb"`
-	UsedGB  float64  `json:"used_gb"`
-	FreeGB  float64  `json:"free_gb"`
-	Percent float64  `json:"percent"`
-	DiskIO  DiskIO   `json:"disk_io"`
+	TotalGB float64 `json:"total_gb"`
+	UsedGB  float64 `json:"used_gb"`
+	FreeGB  float64 `json:"free_gb"`
+	Percent float64 `json:"percent"`
+	DiskIO  DiskIO  `json:"disk_io"`
 }
 
 type DiskIO struct {
@@ -77,25 +80,31 @@ type GPUInfo struct {
 }
 
 type GPUDevice struct {
-	ID           int     `json:"id"`
-	Name         string  `json:"name"`
-	Load         float64 `json:"load"`
-	MemoryUsed   uint64  `json:"memory_used"`
-	MemoryTotal  uint64  `json:"memory_total"`
+	ID            int     `json:"id"`
+	Name          string  `json:"name"`
+	Load          float64 `json:"load"`
+	MemoryUsed    uint64  `json:"memory_used"`
+	MemoryTotal   uint64  `json:"memory_total"`
 	MemoryPercent float64 `json:"memory_percent"`
-	Temperature  float64 `json:"temperature"`
+	Temperature   float64 `json:"temperature"`
 }
 
 type NetworkStats struct {
-	SentMbps   float64 `json:"sent_mbps"`
-	RecvMbps   float64 `json:"recv_mbps"`
-	BytesSent  uint64  `json:"bytes_sent"`
-	BytesRecv  uint64  `json:"bytes_recv"`
+	SentMbps    float64 `json:"sent_mbps"`
+	RecvMbps    float64 `json:"recv_mbps"`
+	BytesSent   uint64  `json:"bytes_sent"`
+	BytesRecv   uint64  `json:"bytes_recv"`
 	PacketsSent uint64  `json:"packets_sent"`
 	PacketsRecv uint64  `json:"packets_recv"`
-	Errors     uint64  `json:"errors"`
-	Dropped    uint64  `json:"dropped"`
+	Errors      uint64  `json:"errors"`
+	Dropped     uint64  `json:"dropped"`
 }
+
+var (
+	snapshotMu      sync.RWMutex
+	metricsSnapshot *Metrics
+	metricsError    string
+)
 
 func getGPUUsage() GPUInfo {
 	return GPUInfo{
@@ -104,130 +113,144 @@ func getGPUUsage() GPUInfo {
 	}
 }
 
-func getNetworkStats() (map[string]NetworkStats, error) {
-	netStart, err := net.IOCounters(true)
-	if err != nil {
-		return nil, err
-	}
-
-	time.Sleep(1 * time.Second)
-
-	netEnd, err := net.IOCounters(true)
-	if err != nil {
-		return nil, err
-	}
-
-	stats := make(map[string]NetworkStats)
-	
-	for _, end := range netEnd {
-		for _, start := range netStart {
-			if start.Name == end.Name {
-				bytesSentRate := end.BytesSent - start.BytesSent
-				bytesRecvRate := end.BytesRecv - start.BytesRecv
-
-				sentMbps := float64(bytesSentRate*8) / (1024 * 1024)
-				recvMbps := float64(bytesRecvRate*8) / (1024 * 1024)
-
-				stats[end.Name] = NetworkStats{
-					SentMbps:    roundFloat(sentMbps, 2),
-					RecvMbps:    roundFloat(recvMbps, 2),
-					BytesSent:   end.BytesSent,
-					BytesRecv:   end.BytesRecv,
-					PacketsSent: end.PacketsSent,
-					PacketsRecv: end.PacketsRecv,
-					Errors:      end.Errout + end.Errin,
-					Dropped:     end.Dropout + end.Dropin,
-				}
-				break
-			}
-		}
-	}
-
-	return stats, nil
-}
-
 func roundFloat(val float64, precision int) float64 {
 	ratio := math.Pow(10, float64(precision))
 	return math.Round(val*ratio) / ratio
 }
 
-func getMetrics() (*Metrics, error) {
-	// CPU metrics
-	cpuPercent, err := cpu.Percent(1*time.Second, false)
+func counterDelta(current uint64, previous uint64) uint64 {
+	if current < previous {
+		return 0
+	}
+	return current - previous
+}
+
+func sampleInterval() time.Duration {
+	raw := os.Getenv("SAMPLE_INTERVAL_SECONDS")
+	if raw == "" {
+		return 5 * time.Second
+	}
+
+	seconds, err := strconv.ParseFloat(raw, 64)
+	if err != nil || seconds <= 0 {
+		return 5 * time.Second
+	}
+
+	return time.Duration(seconds * float64(time.Second))
+}
+
+func getNetworkStats(previous []net.IOCountersStat, elapsed time.Duration) (map[string]NetworkStats, []net.IOCountersStat, error) {
+	current, err := net.IOCounters(true)
 	if err != nil {
-		return nil, err
+		return nil, previous, err
+	}
+
+	previousByName := make(map[string]net.IOCountersStat, len(previous))
+	for _, item := range previous {
+		previousByName[item.Name] = item
+	}
+
+	seconds := elapsed.Seconds()
+	if seconds <= 0 {
+		seconds = 1
+	}
+
+	stats := make(map[string]NetworkStats, len(current))
+	for _, item := range current {
+		previousItem, ok := previousByName[item.Name]
+
+		var sentMbps float64
+		var recvMbps float64
+		if ok {
+			sentBytesPerSecond := float64(counterDelta(item.BytesSent, previousItem.BytesSent)) / seconds
+			recvBytesPerSecond := float64(counterDelta(item.BytesRecv, previousItem.BytesRecv)) / seconds
+			sentMbps = (sentBytesPerSecond * 8) / (1024 * 1024)
+			recvMbps = (recvBytesPerSecond * 8) / (1024 * 1024)
+		}
+
+		stats[item.Name] = NetworkStats{
+			SentMbps:    roundFloat(sentMbps, 2),
+			RecvMbps:    roundFloat(recvMbps, 2),
+			BytesSent:   item.BytesSent,
+			BytesRecv:   item.BytesRecv,
+			PacketsSent: item.PacketsSent,
+			PacketsRecv: item.PacketsRecv,
+			Errors:      item.Errout + item.Errin,
+			Dropped:     item.Dropout + item.Dropin,
+		}
+	}
+
+	return stats, current, nil
+}
+
+func getMetrics(previousNetwork []net.IOCountersStat, elapsed time.Duration) (*Metrics, []net.IOCountersStat, error) {
+	cpuPercent, err := cpu.Percent(0, false)
+	if err != nil {
+		return nil, previousNetwork, err
 	}
 
 	cpuCount, err := cpu.Counts(true)
 	if err != nil {
-		return nil, err
+		return nil, previousNetwork, err
 	}
 
 	cpuFreq, err := cpu.Info()
 	if err != nil {
-		return nil, err
+		cpuFreq = nil
 	}
 
 	loadAvg, err := load.Avg()
 	if err != nil {
-		return nil, err
+		loadAvg = &load.AvgStat{}
 	}
 
-	// Memory metrics
 	memInfo, err := mem.VirtualMemory()
 	if err != nil {
-		return nil, err
+		return nil, previousNetwork, err
 	}
 
 	swap, err := mem.SwapMemory()
 	if err != nil {
-		return nil, err
+		return nil, previousNetwork, err
 	}
 
-	// Disk metrics
 	diskUsage, err := disk.Usage("/")
 	if err != nil {
-		return nil, err
+		return nil, previousNetwork, err
 	}
 
 	diskIO, err := disk.IOCounters()
 	if err != nil {
-		return nil, err
+		diskIO = map[string]disk.IOCountersStat{}
 	}
 
-	// Network metrics
-	networkStats, err := getNetworkStats()
+	networkStats, nextNetwork, err := getNetworkStats(previousNetwork, elapsed)
 	if err != nil {
-		networkStats = make(map[string]NetworkStats)
+		networkStats = map[string]NetworkStats{}
+		nextNetwork = previousNetwork
 	}
 
-	// System info
 	bootTime, err := host.BootTime()
 	if err != nil {
-		return nil, err
+		return nil, nextNetwork, err
 	}
-
-	uptime := time.Now().Unix() - int64(bootTime)
 
 	hostInfo, err := host.Info()
 	if err != nil {
-		return nil, err
+		return nil, nextNetwork, err
 	}
 
-	// Disk IO
 	var readMB, writeMB *float64
-	if len(diskIO) > 0 {
-		for _, io := range diskIO {
-			if io.ReadBytes > 0 {
-				val := roundFloat(float64(io.ReadBytes)/(1024*1024), 2)
-				readMB = &val
-			}
-			if io.WriteBytes > 0 {
-				val := roundFloat(float64(io.WriteBytes)/(1024*1024), 2)
-				writeMB = &val
-			}
-			break
+	for _, io := range diskIO {
+		if io.ReadBytes > 0 {
+			val := roundFloat(float64(io.ReadBytes)/(1024*1024), 2)
+			readMB = &val
 		}
+		if io.WriteBytes > 0 {
+			val := roundFloat(float64(io.WriteBytes)/(1024*1024), 2)
+			writeMB = &val
+		}
+		break
 	}
 
 	var freqMHz float64
@@ -235,16 +258,22 @@ func getMetrics() (*Metrics, error) {
 		freqMHz = float64(cpuFreq[0].Mhz)
 	}
 
+	var percent float64
+	if len(cpuPercent) > 0 {
+		percent = roundFloat(cpuPercent[0], 2)
+	}
+
+	now := time.Now()
 	metrics := &Metrics{
-		Timestamp: time.Now().Unix(),
+		Timestamp: now.Unix(),
 		System: SystemInfo{
 			Platform:      runtime.GOOS,
 			Hostname:      hostInfo.Hostname,
-			UptimeSeconds: uptime,
+			UptimeSeconds: now.Unix() - int64(bootTime),
 			BootTime:      int64(bootTime),
 		},
 		CPU: CPUInfo{
-			Percent:      roundFloat(cpuPercent[0], 2),
+			Percent:      percent,
 			Count:        cpuCount,
 			FrequencyMHz: freqMHz,
 			LoadAverage: LoadAvg{
@@ -276,27 +305,76 @@ func getMetrics() (*Metrics, error) {
 		GPU:     getGPUUsage(),
 	}
 
-	return metrics, nil
+	return metrics, nextNetwork, nil
+}
+
+func collectAndStore(previousNetwork []net.IOCountersStat, lastSample time.Time) ([]net.IOCountersStat, time.Time) {
+	now := time.Now()
+	elapsed := now.Sub(lastSample)
+	if lastSample.IsZero() {
+		elapsed = time.Second
+	}
+
+	metrics, nextNetwork, err := getMetrics(previousNetwork, elapsed)
+
+	snapshotMu.Lock()
+	defer snapshotMu.Unlock()
+	if err != nil {
+		metricsError = err.Error()
+		return previousNetwork, now
+	}
+
+	metricsSnapshot = metrics
+	metricsError = ""
+	return nextNetwork, now
+}
+
+func startSampler() {
+	previousNetwork, lastSample := collectAndStore(nil, time.Time{})
+	interval := sampleInterval()
+
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+
+		for range ticker.C {
+			previousNetwork, lastSample = collectAndStore(previousNetwork, lastSample)
+		}
+	}()
 }
 
 func metricsHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
-	metrics, err := getMetrics()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	snapshotMu.RLock()
+	snapshot := metricsSnapshot
+	errMessage := metricsError
+	snapshotMu.RUnlock()
+
+	if snapshot == nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		if errMessage == "" {
+			errMessage = "metrics not ready"
+		}
+		json.NewEncoder(w).Encode(map[string]string{"error": errMessage})
 		return
 	}
 
-	json.NewEncoder(w).Encode(metrics)
+	json.NewEncoder(w).Encode(snapshot)
 }
 
 func main() {
 	http.HandleFunc("/metrics", metricsHandler)
+	startSampler()
 
-	fmt.Println("Server monitoring agent starting on port 5000...")
-	fmt.Println("Metrics endpoint: http://localhost:5000/metrics")
-	
-	log.Fatal(http.ListenAndServe(":5000", nil))
+	port := os.Getenv("AGENT_PORT")
+	if port == "" {
+		port = "5000"
+	}
+
+	fmt.Printf("Server monitoring agent starting on port %s...\n", port)
+	fmt.Printf("Metrics endpoint: http://localhost:%s/metrics\n", port)
+
+	log.Fatal(http.ListenAndServe(":"+port, nil))
 }

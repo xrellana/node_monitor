@@ -1,62 +1,81 @@
 # Server Monitor - 部署指南
 
-## 快速开始
+## 本地运行
 
-### 1. 本地运行
 ```bash
-# Windows
 npm install
-node scripts\\init-db.js
+npm run init-db
 npm start
+```
 
-# Linux/Mac
-chmod +x deploy.sh
+默认访问地址：`http://localhost:3000`
+
+可选环境变量：
+
+```bash
+PORT=8080 npm start
+DB_PATH=/data/monitor.db npm run init-db
+```
+
+## 使用脚本
+
+```bash
+# 前台运行
 ./deploy.sh local
-```
 
-### 2. Docker运行
-```bash
-# Windows
-docker build -t server-monitor .
-docker run -p 3000:3000 -v %cd%\\db:/app/db server-monitor
+# 后台运行，日志写入 app.log
+./deploy.sh background
 
-# Linux/Mac
+# Docker 运行
 ./deploy.sh docker
-```
 
-### 3. Docker Compose运行（推荐）
-```bash
-# Windows
-docker-compose up --build
-
-# Linux/Mac
+# Docker Compose 运行
 ./deploy.sh docker-compose
 ```
 
-## API端点
+Windows PowerShell 下可以直接使用 npm 命令；Docker 相关命令也可直接运行。
 
-- `GET /` - 主页面（服务端渲染）
+## Docker
+
+```bash
+docker build -t server-monitor .
+docker run --rm -p 3000:3000 -v ${PWD}/db:/app/db server-monitor
+```
+
+## Docker Compose
+
+```bash
+docker compose up --build
+```
+
+可通过 `HOST_PORT` 修改宿主机端口：
+
+```bash
+HOST_PORT=8080 docker compose up --build
+```
+
+## 数据持久化
+
+- 默认数据库：`db/monitor.db`
+- 自定义数据库路径：设置 `DB_PATH`
+- Docker/Compose：默认挂载本地 `./db` 到容器 `/app/db`
+
+## Agent
+
+Python 和 Go agent 都会在后台定时采样，并通过 `/metrics` 返回最近一次快照。
+
+可选环境变量：
+
+```bash
+AGENT_PORT=5000
+SAMPLE_INTERVAL_SECONDS=5
+```
+
+## API 端点
+
+- `GET /` - 主页面
 - `GET /api/servers` - 获取所有服务器
 - `POST /api/servers` - 添加服务器
 - `DELETE /api/servers/:id` - 删除服务器
 - `GET /api/metrics/:serverId` - 获取服务器指标
 - `POST /api/metrics/batch` - 批量获取指标
-
-## 开发模式
-
-```bash
-npm run dev  # 使用nodemon热重载
-```
-
-## 数据持久化
-
-- 数据库文件：`db/monitor.db`
-- 使用Docker时，数据库会挂载到本地目录
-
-## 端口配置
-
-默认端口：3000
-可通过环境变量修改：
-```bash
-PORT=8080 npm start
-```

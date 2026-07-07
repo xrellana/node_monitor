@@ -1,5 +1,8 @@
 node_modules
 db
+agents
+.github
+.gitignore
 *.log
 .env
 .git

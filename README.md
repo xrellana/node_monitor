@@ -5,7 +5,7 @@ A modern, real-time server monitoring dashboard with backend API support. Monito
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js 16+
+- Node.js 24
 
 ### Install and Run
 ```bash

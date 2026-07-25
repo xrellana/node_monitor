@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Self-hosted webfonts: never run these through text normalisation.
+*.woff2 binary

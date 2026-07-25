@@ -10,6 +10,8 @@
     <meta name="robots" content="noindex, nofollow">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 
+    <link rel="preload" href="/fonts/plex-mono-500-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/css/app.css">
     <script>
         (() => {
@@ -75,312 +77,253 @@
     </script>
 </head>
 
-<body class="min-h-screen bg-base-200 text-base-content font-sans relative selection:bg-primary/30 overflow-x-hidden">
-    <!-- Ambient background. Static gradients: a permanently animated 90px blur
-         repaints the whole viewport every frame for no real benefit. -->
-    <div class="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div class="ambient-blob -top-[35%] -left-[15%] h-[65%] w-[65%] bg-primary/20 opacity-50 dark:opacity-20"></div>
-        <div class="ambient-blob -bottom-[35%] -right-[15%] h-[65%] w-[65%] bg-secondary/20 opacity-50 dark:opacity-20"></div>
-    </div>
-
+<body>
     <div class="relative z-10 flex min-h-screen flex-col">
-        <header class="sticky top-0 z-40 border-b border-base-300/50 bg-base-100/70 backdrop-blur-xl shadow-sm">
-            <div class="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-3 md:px-8">
-                <div class="flex items-center gap-3">
-                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-secondary text-primary-content shadow-lg shadow-primary/30">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
-                            stroke="currentColor" class="h-5 w-5" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round"
-                                d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Z" />
-                        </svg>
-                    </div>
-                    <h1 class="text-xl font-bold tracking-tight md:text-2xl">Node Monitor</h1>
+        <header class="masthead">
+            <div class="shell masthead__inner">
+                <div class="wordmark">
+                    <span class="wordmark__mark" aria-hidden="true"></span>
+                    <h1 class="wordmark__text">Node Monitor</h1>
+                    <span class="tag wordmark__sub">Host telemetry</span>
                 </div>
-                <div class="flex items-center gap-3">
-                    <div class="flex items-center gap-0.5 rounded-full border border-base-300 bg-base-200/80 p-1 shadow-inner backdrop-blur-md"
-                        role="group" aria-label="Theme">
-                        <button type="button" id="theme-light-btn"
-                            class="flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-200"
-                            title="Light theme" aria-label="Light theme" aria-pressed="false">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+
+                <div class="flex items-center gap-2.5">
+                    <div class="seg" role="group" aria-label="Theme">
+                        <button type="button" id="theme-light-btn" class="seg__btn" title="Light theme"
+                            aria-label="Light theme" aria-pressed="false">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
                                 stroke="currentColor" class="h-4 w-4" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                     d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" />
                             </svg>
                         </button>
-                        <button type="button" id="theme-auto-btn"
-                            class="flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-200"
-                            title="Follow system theme" aria-label="Follow system theme" aria-pressed="false">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+                        <button type="button" id="theme-auto-btn" class="seg__btn" title="Follow system theme"
+                            aria-label="Follow system theme" aria-pressed="false">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
                                 stroke="currentColor" class="h-4 w-4" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                     d="M9 17.25v1.007a3 3 0 0 1-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0 1 15 18.257V17.25m6-12V15a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 15V5.25m18 0A2.25 2.25 0 0 0 18.75 3H5.25A2.25 2.25 0 0 0 3 5.25m18 0V12a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 12V5.25" />
                             </svg>
                         </button>
-                        <button type="button" id="theme-dark-btn"
-                            class="flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-200"
-                            title="Dark theme" aria-label="Dark theme" aria-pressed="false">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+                        <button type="button" id="theme-dark-btn" class="seg__btn" title="Dark theme"
+                            aria-label="Dark theme" aria-pressed="false">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
                                 stroke="currentColor" class="h-4 w-4" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                     d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 0 0 3 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 0 0 9.002-5.998Z" />
                             </svg>
                         </button>
                     </div>
-                    <button type="button" id="add-server-btn"
-                        class="btn btn-sm h-9 gap-1.5 rounded-full border-0 bg-gradient-to-r from-primary to-secondary px-4 font-semibold text-primary-content shadow-lg shadow-primary/30 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-primary/50 md:h-10 md:px-5">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-                            class="h-5 w-5" aria-hidden="true">
-                            <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
+
+                    <button type="button" id="add-server-btn" class="btn btn--solid">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+                            stroke="currentColor" class="h-3.5 w-3.5" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>
-                        <span>Add Server</span>
+                        <span class="btn__label">Add server</span>
                     </button>
                 </div>
             </div>
         </header>
 
-        <main class="mx-auto flex w-full max-w-7xl grow flex-col px-4 py-8 md:px-8 md:py-10">
-            <div id="servers-container" class="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-3"></div>
+        <main class="shell grow pb-4">
+            <!-- Fleet totals live outside the rows. Pulling global numbers up here
+                 is most of what keeps each host strip readable. -->
+            <section class="readout-bar" aria-label="Fleet summary">
+                <div class="readout-bar__item">
+                    <span class="tag">Hosts</span>
+                    <span class="readout-bar__figure" data-summary="total">0</span>
+                </div>
+                <div class="readout-bar__item">
+                    <span class="tag">Live</span>
+                    <span class="readout-bar__figure" data-summary="live">0</span>
+                </div>
+                <div class="readout-bar__item">
+                    <span class="tag">Degraded</span>
+                    <span class="readout-bar__figure" data-summary="degraded">0</span>
+                </div>
+                <div class="readout-bar__item readout-bar__item--push">
+                    <span class="tag">Last sweep</span>
+                    <span class="readout-bar__figure" data-summary="swept">--:--:--</span>
+                </div>
+            </section>
+
+            <div id="servers-container" class="rack-list pt-4"></div>
 
             <!-- Empty state: shown whenever no servers are registered. -->
-            <div id="empty-state" class="hidden grow flex-col items-center justify-center py-16 text-center">
-                <div class="flex h-16 w-16 items-center justify-center rounded-2xl border border-base-300 bg-base-100/70 shadow-sm backdrop-blur-xl">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5"
-                        stroke="currentColor" class="h-8 w-8 text-base-content/40" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round"
-                            d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Z" />
-                    </svg>
-                </div>
-                <h2 class="mt-5 text-lg font-bold tracking-tight">No servers yet</h2>
-                <p class="mt-2 max-w-sm text-sm text-base-content/60">
-                    Point Node Monitor at a running agent to start streaming CPU, memory, disk and network metrics.
+            <div id="empty-state" class="empty mt-4 hidden">
+                <div class="empty__meter" aria-hidden="true"></div>
+                <h2 class="empty__title">No signal</h2>
+                <p class="empty__body">
+                    Nothing is being monitored yet. Point Node Monitor at a running agent and its
+                    CPU, memory, disk and network readings start streaming in.
                 </p>
-                <button type="button" data-action="open-add-server"
-                    class="btn btn-primary mt-6 gap-1.5 rounded-full px-5">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-5 w-5"
-                        aria-hidden="true">
-                        <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
+                <button type="button" data-action="open-add-server" class="btn btn--solid mt-7">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
+                        stroke="currentColor" class="h-3.5 w-3.5" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                     </svg>
-                    Add your first server
+                    Add the first host
                 </button>
-                <p class="mt-4 text-xs text-base-content/45">
-                    Agent URL looks like <code class="rounded bg-base-300/60 px-1.5 py-0.5 font-mono">http://192.168.1.100:5000/metrics</code>
+                <p class="mt-6 text-xs text-ink-dim">
+                    Agent endpoint looks like
+                    <code class="code">http://192.168.1.100:5000/metrics</code>
                 </p>
             </div>
 
             <template id="server-card-template">
-                <article class="server-card card group relative h-full overflow-hidden border border-base-300/60 bg-base-100/60 shadow-lg backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-2xl"
-                    data-status="pending">
-                    <div class="card-body relative z-10 gap-4 p-5 md:p-6">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="flex min-w-0 items-center gap-3">
-                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-base-300 bg-base-200 shadow-sm transition-colors group-hover:border-primary/20 group-hover:bg-primary/10 group-hover:text-primary">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                                        stroke-width="1.5" stroke="currentColor" class="h-5 w-5" aria-hidden="true">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="M5.25 14.25h13.5m-13.5 0a3 3 0 0 1-3-3m3 3a3 3 0 1 0 0 6h13.5a3 3 0 1 0 0-6m-16.5-3a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3m-19.5 0a4.5 4.5 0 0 1 .9-2.7L5.737 5.1a3.375 3.375 0 0 1 2.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 0 1 .9 2.7m0 0a3 3 0 0 1-3 3m0 3h.008v.008h-.008v-.008Zm0-6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Zm-3 6h.008v.008h-.008v-.008Z" />
-                                    </svg>
-                                </div>
-                                <div class="min-w-0">
-                                    <h3 class="line-clamp-1 text-lg font-bold tracking-tight transition-colors group-hover:text-primary"
-                                        data-field="server-name"></h3>
-                                    <div class="mt-0.5 line-clamp-1 font-mono text-xs text-base-content/50"
-                                        data-field="server-url"></div>
-                                </div>
-                            </div>
-                            <button type="button" data-action="remove-server"
-                                class="btn btn-ghost btn-circle btn-sm shrink-0 text-base-content/40 transition-colors hover:bg-error/10 hover:text-error">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"
-                                    stroke-width="2" stroke="currentColor" class="h-4 w-4" aria-hidden="true">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
-
-                        <div class="rounded-2xl border border-base-300/50 bg-base-200/50 p-4">
-                            <div class="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                                <div>
-                                    <div class="flex items-baseline justify-between gap-2">
-                                        <span class="metric-label">CPU</span>
-                                        <span class="metric-value" data-metric="cpu-percent">--</span>
-                                    </div>
-                                    <div class="progress-track mt-1.5">
-                                        <div class="progress-fill" data-metric="cpu-percent-fill"></div>
-                                    </div>
-                                    <div class="metric-sub mt-1.5">
-                                        <span class="font-semibold text-base-content/80" data-metric="load1">--</span>
-                                        <span class="opacity-40">·</span>
-                                        <span class="font-semibold text-base-content/80" data-metric="load5">--</span>
-                                        <span class="opacity-40">·</span>
-                                        <span class="font-semibold text-base-content/80" data-metric="load15">--</span>
-                                        <span class="ml-1 whitespace-nowrap opacity-70">load 1/5/15m</span>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <div class="flex items-baseline justify-between gap-2">
-                                        <span class="metric-label">Memory</span>
-                                        <span class="metric-value" data-metric="mem-percent">--</span>
-                                    </div>
-                                    <div class="progress-track mt-1.5">
-                                        <div class="progress-fill" data-metric="mem-percent-fill"></div>
-                                    </div>
-                                    <div class="metric-sub mt-1.5">
-                                        <span class="font-semibold text-base-content/80" data-metric="mem-used">--</span>
-                                        <span class="opacity-70">/</span>
-                                        <span class="font-semibold text-base-content/80" data-metric="mem-total">--</span>
-                                        <span class="opacity-70">GB</span>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <div class="flex items-baseline justify-between gap-2">
-                                        <span class="metric-label">Swap</span>
-                                        <span class="metric-value" data-metric="swap-percent">--</span>
-                                    </div>
-                                    <div class="progress-track mt-1.5">
-                                        <div class="progress-fill" data-metric="swap-percent-fill"></div>
-                                    </div>
-                                    <div class="metric-sub mt-1.5">
-                                        <span class="font-semibold text-base-content/80" data-metric="swap-used">--</span>
-                                        <span class="opacity-70">/</span>
-                                        <span class="font-semibold text-base-content/80" data-metric="swap-total">--</span>
-                                        <span class="opacity-70">GB</span>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <div class="flex items-baseline justify-between gap-2">
-                                        <span class="metric-label">Disk</span>
-                                        <span class="metric-value" data-metric="disk-percent">--</span>
-                                    </div>
-                                    <div class="progress-track mt-1.5">
-                                        <div class="progress-fill" data-metric="disk-percent-fill"></div>
-                                    </div>
-                                    <div class="metric-sub mt-1.5">
-                                        <span class="font-semibold text-base-content/80" data-metric="disk-used">--</span>
-                                        <span class="opacity-70">/</span>
-                                        <span class="font-semibold text-base-content/80" data-metric="disk-total">--</span>
-                                        <span class="opacity-70">GB</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-base-300/60 pt-4">
-                                <div>
-                                    <div class="metric-label">Network</div>
-                                    <div class="metric-sub mt-1 flex items-center gap-3">
-                                        <span class="flex items-center gap-1">
-                                            <span aria-hidden="true" class="opacity-60">↑</span>
-                                            <span class="font-bold text-base-content" data-metric="net_up">--</span>
-                                            <span class="opacity-70">Mbps</span>
-                                        </span>
-                                        <span class="flex items-center gap-1">
-                                            <span aria-hidden="true" class="opacity-60">↓</span>
-                                            <span class="font-bold text-base-content" data-metric="net_down">--</span>
-                                            <span class="opacity-70">Mbps</span>
-                                        </span>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <div class="metric-label">Uptime</div>
-                                    <div class="metric-sub mt-1">
-                                        <span class="font-bold text-base-content" data-metric="uptime">--</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="mt-4 hidden border-t border-base-300/60 pt-4" data-metric="gpu-container">
-                                <div class="metric-label">GPU</div>
-                                <div class="mt-2 flex flex-col gap-1.5" data-metric="gpu-details"></div>
-                            </div>
-                        </div>
-
-                        <!-- mt-auto keeps the status row pinned to the bottom so cards of
-                             differing height (GPU present or not) stay visually aligned. -->
-                        <div class="mt-auto flex items-center justify-between gap-3 text-xs font-medium text-base-content/50">
-                            <span class="flex items-center gap-1.5">
-                                <span class="status-dot"><span class="status-ping"></span></span>
-                                <span class="status-label" data-when="pending">Connecting</span>
-                                <span class="status-label" data-when="online">Live</span>
-                                <span class="status-label" data-when="error">Unreachable</span>
-                                <span class="status-label" data-when="invalid">Invalid data</span>
-                            </span>
-                            <span class="truncate" data-metric="last-update-wrap">
-                                <span class="opacity-70">Updated</span>
-                                <span class="tabular-nums" data-metric="last-update">never</span>
+                <article class="rack" data-status="pending">
+                    <div class="rack__top">
+                        <div class="rack__ident">
+                            <h3 class="rack__name" data-field="server-name"></h3>
+                            <div class="rack__addr" data-field="server-url"></div>
+                            <span class="rack__state">
+                                <span class="state-dot" aria-hidden="true"></span>
+                                <span class="state-label" data-when="pending">Connecting</span>
+                                <span class="state-label" data-when="online">Live</span>
+                                <span class="state-label" data-when="error">Unreachable</span>
+                                <span class="state-label" data-when="invalid">Bad payload</span>
                             </span>
                         </div>
+
+                        <div class="rack__gauges">
+                            <div class="readout">
+                                <span class="tag">CPU</span>
+                                <div class="readout__value" data-metric="cpu-percent">--</div>
+                                <div class="gauge">
+                                    <div class="gauge__meter">
+                                        <div class="gauge__fill" data-metric="cpu-percent-fill"></div>
+                                    </div>
+                                </div>
+                                <div class="readout__sub" data-metric="cpu-detail">&mdash;</div>
+                            </div>
+
+                            <div class="readout">
+                                <span class="tag">Memory</span>
+                                <div class="readout__value" data-metric="mem-percent">--</div>
+                                <div class="gauge">
+                                    <div class="gauge__meter">
+                                        <div class="gauge__fill" data-metric="mem-percent-fill"></div>
+                                    </div>
+                                </div>
+                                <div class="readout__sub" data-metric="mem-detail">&mdash;</div>
+                            </div>
+
+                            <div class="readout">
+                                <span class="tag">Disk</span>
+                                <div class="readout__value" data-metric="disk-percent">--</div>
+                                <div class="gauge">
+                                    <div class="gauge__meter">
+                                        <div class="gauge__fill" data-metric="disk-percent-fill"></div>
+                                    </div>
+                                </div>
+                                <div class="readout__sub" data-metric="disk-detail">&mdash;</div>
+                            </div>
+
+                            <div class="readout">
+                                <span class="tag">Swap</span>
+                                <div class="readout__value" data-metric="swap-percent">--</div>
+                                <div class="gauge">
+                                    <div class="gauge__meter">
+                                        <div class="gauge__fill" data-metric="swap-percent-fill"></div>
+                                    </div>
+                                </div>
+                                <div class="readout__sub" data-metric="swap-detail">&mdash;</div>
+                            </div>
+                        </div>
+
+                        <button type="button" data-action="remove-server" class="icon-btn icon-btn--danger rack__remove">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75"
+                                stroke="currentColor" class="h-3.5 w-3.5" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div class="rack__meta">
+                        <span>
+                            <span class="meta__key">Load</span>
+                            <span class="meta__val" data-metric="load">&mdash;</span>
+                        </span>
+                        <span>
+                            <span class="meta__key">Net</span>
+                            <span class="meta__val" data-metric="net">&mdash;</span>
+                        </span>
+                        <span>
+                            <span class="meta__key">Uptime</span>
+                            <span class="meta__val" data-metric="uptime">&mdash;</span>
+                        </span>
+                        <span class="rack__meta--push" data-metric="last-update-wrap">
+                            <span class="meta__key">Updated</span>
+                            <span class="meta__val" data-metric="last-update">never</span>
+                        </span>
+                    </div>
+
+                    <div class="rack__gpu hidden" data-metric="gpu-container">
+                        <div class="contents" data-metric="gpu-details"></div>
                     </div>
                 </article>
             </template>
         </main>
 
-        <footer class="relative z-10 border-t border-base-300/30 py-8 text-center text-sm text-base-content/50">
-            <p>Node Monitor &middot; MIT License</p>
+        <footer class="footer">
+            <div class="shell footer__inner">
+                <span class="tag">Node Monitor</span>
+                <span class="tag">MIT License</span>
+            </div>
         </footer>
     </div>
 
     <!-- Native <dialog> gives focus trapping and Escape-to-close for free. -->
-    <dialog id="add-server-modal" class="modal modal-bottom sm:modal-middle" aria-labelledby="add-server-title">
-        <div class="modal-box border border-base-300/50 bg-base-100/90 shadow-2xl backdrop-blur-xl">
+    <dialog id="add-server-modal" class="sheet" aria-labelledby="add-server-title">
+        <div class="sheet__box">
             <div class="flex items-start justify-between gap-3">
                 <div>
-                    <h2 id="add-server-title" class="text-xl font-bold tracking-tight">Add Server</h2>
-                    <p class="mt-1 text-sm text-base-content/60">Connect a running agent to start monitoring.</p>
+                    <h2 id="add-server-title" class="sheet__title">Add server</h2>
+                    <p class="sheet__note">Connect a running agent to start monitoring it.</p>
                 </div>
-                <button type="button" data-action="close-modal"
-                    class="btn btn-ghost btn-circle btn-sm shrink-0" aria-label="Close">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2"
-                        stroke="currentColor" class="h-5 w-5" aria-hidden="true">
+                <button type="button" data-action="close-modal" class="icon-btn" aria-label="Close">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75"
+                        stroke="currentColor" class="h-4 w-4" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
                 </button>
             </div>
 
-            <form id="add-server-form" class="mt-5 space-y-4">
-                <div>
-                    <label for="server-name" class="label px-0 pt-0 pb-1.5 text-sm font-semibold text-base-content/80">
-                        Server name
-                    </label>
+            <form id="add-server-form" class="mt-6">
+                <div class="field">
+                    <label for="server-name" class="tag field__label">Server name</label>
                     <input type="text" id="server-name" name="name" required maxlength="120" autocomplete="off"
-                        class="input input-bordered w-full border-base-300 bg-base-200/50 transition-colors focus:border-primary focus:bg-base-100"
-                        placeholder="Production Server">
+                        class="field__input" placeholder="production-01">
                 </div>
-                <div>
-                    <label for="server-url" class="label px-0 pt-0 pb-1.5 text-sm font-semibold text-base-content/80">
-                        Agent URL
-                    </label>
-                    <input type="url" id="server-url" name="url" required autocomplete="off"
-                        class="input input-bordered w-full border-base-300 bg-base-200/50 font-mono text-sm transition-colors focus:border-primary focus:bg-base-100"
+                <div class="field">
+                    <label for="server-url" class="tag field__label">Agent endpoint</label>
+                    <input type="url" id="server-url" name="url" required autocomplete="off" class="field__input"
                         placeholder="http://192.168.1.100:5000/metrics">
                 </div>
-                <p id="add-server-error" class="hidden text-sm font-medium text-error" role="alert"></p>
-                <div class="modal-action mt-6 gap-2">
-                    <button type="button" data-action="close-modal" class="btn btn-ghost rounded-xl">Cancel</button>
-                    <button type="submit" id="add-server-submit"
-                        class="btn btn-primary rounded-xl shadow-lg shadow-primary/20 transition-all hover:shadow-primary/40">
-                        Connect Server
-                    </button>
+                <p id="add-server-error" class="field__error hidden" role="alert"></p>
+                <div class="sheet__actions">
+                    <button type="button" data-action="close-modal" class="btn btn--quiet">Cancel</button>
+                    <button type="submit" id="add-server-submit" class="btn btn--solid">Connect</button>
                 </div>
             </form>
         </div>
-        <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+        <form method="dialog" class="backdrop-form"><button aria-label="Close">close</button></form>
     </dialog>
 
-    <dialog id="confirm-modal" class="modal modal-bottom sm:modal-middle" aria-labelledby="confirm-title">
-        <div class="modal-box border border-base-300/50 bg-base-100/90 shadow-2xl backdrop-blur-xl">
-            <h2 id="confirm-title" class="text-lg font-bold tracking-tight">Remove server</h2>
-            <p class="mt-2 text-sm text-base-content/70" data-field="confirm-message"></p>
-            <div class="modal-action mt-6 gap-2">
-                <button type="button" data-action="confirm-cancel" class="btn btn-ghost rounded-xl">Cancel</button>
-                <button type="button" data-action="confirm-accept" class="btn btn-error rounded-xl">Remove</button>
+    <dialog id="confirm-modal" class="sheet" aria-labelledby="confirm-title">
+        <div class="sheet__box">
+            <h2 id="confirm-title" class="sheet__title">Remove host</h2>
+            <p class="sheet__note" data-field="confirm-message"></p>
+            <div class="sheet__actions">
+                <button type="button" data-action="confirm-cancel" class="btn btn--quiet">Cancel</button>
+                <button type="button" data-action="confirm-accept" class="btn btn--danger">Remove</button>
             </div>
         </div>
-        <form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+        <form method="dialog" class="backdrop-form"><button aria-label="Close">close</button></form>
     </dialog>
 
-    <div id="toast-container" class="toast toast-end z-50" role="status" aria-live="polite"></div>
+    <div id="toast-container" class="toast-stack" role="status" aria-live="polite"></div>
 
     <!-- Server list is already known server-side; inlining it avoids a first-paint
          fetch round-trip. `<` is escaped so a crafted server name cannot close this tag.
@@ -397,16 +340,12 @@
             };
             if (!controls || !buttons.light || !buttons.system || !buttons.dark) return;
 
-            const active = ['bg-base-100', 'text-base-content', 'shadow-sm'];
-            const inactive = ['text-base-content/50', 'hover:text-base-content'];
-
+            // The active segment is styled entirely from aria-pressed, so the
+            // visual state and the announced state cannot drift apart.
             const syncControls = (preference) => {
                 const normalized = buttons[preference] ? preference : 'system';
                 Object.entries(buttons).forEach(([key, btn]) => {
-                    const isActive = key === normalized;
-                    btn.classList.remove(...(isActive ? inactive : active));
-                    btn.classList.add(...(isActive ? active : inactive));
-                    btn.setAttribute('aria-pressed', String(isActive));
+                    btn.setAttribute('aria-pressed', String(key === normalized));
                 });
             };
 
@@ -419,7 +358,7 @@
             });
         })();
     </script>
-    <script src="/js/dashboard.js?v=2.0.0"></script>
+    <script src="/js/dashboard.js?v=3.0.0"></script>
 </body>
 
 </html>

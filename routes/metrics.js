@@ -103,7 +103,12 @@ async function fetchMetrics(serverId) {
   } catch (error) {
     return {
       serverId,
-      error: error.message,
+      // Node reports a connect failure against a host that resolves to several
+      // addresses as an AggregateError whose message is empty. Falling back to
+      // the code keeps this field truthy: an empty string reads as "no error"
+      // to the caller below, which then answers 200 with an empty body and the
+      // dashboard mislabels a dead host as one returning junk.
+      error: error.message || error.code || 'Request failed',
       code: error.code,
       status: error.response?.status,
       url: server.url

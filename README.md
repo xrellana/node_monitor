@@ -2,8 +2,9 @@
 
 A modern, real-time server monitoring dashboard with backend API support. Monitor CPU, memory, disk, network, and GPU usage across multiple servers through a clean web interface.
 
-The frontend has no runtime CDN dependencies: Tailwind CSS and daisyUI are compiled
-into `public/css/app.css` at build time, so the dashboard works on an air-gapped host.
+The frontend has no runtime CDN dependencies: Tailwind CSS is compiled into
+`public/css/app.css` at build time and the two webfonts are served from
+`public/fonts/`, so the dashboard works on an air-gapped host.
 
 ## 🚀 Quick Start
 
@@ -84,11 +85,12 @@ server-monitor/
 │   └── index.ejs             # Server-side template
 ├── src/
 │   └── css/
-│       └── app.css           # Tailwind + daisyUI source
+│       └── app.css           # Tailwind source + design system
 ├── public/
 │   ├── favicon.svg           # Tab icon
 │   ├── css/
 │   │   └── app.css           # Compiled stylesheet (npm run build:css)
+│   ├── fonts/                # Self-hosted woff2 (Instrument Sans, IBM Plex Mono)
 │   └── js/
 │       └── dashboard.js      # Frontend JavaScript
 ├── scripts/

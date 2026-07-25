@@ -23,7 +23,6 @@
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
-    "daisyui": "^5.7.0",
     "nodemon": "^3.0.1",
     "tailwindcss": "^4.3.3"
   },

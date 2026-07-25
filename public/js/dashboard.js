@@ -1,14 +1,15 @@
 const UPDATE_INTERVAL_MS = 10000;
 
-// Full literal class names so the Tailwind/daisyUI build can see them.
 const TOAST_VARIANTS = {
-    success: 'alert alert-success',
-    error: 'alert alert-error',
-    info: 'alert alert-info'
+    success: 'toast-item toast-item--success',
+    error: 'toast-item toast-item--error',
+    info: 'toast-item'
 };
 
+const EM_DASH = '—';
+
 // Mirrors the check in routes/metrics.js. The proxy already rejects malformed
-// payloads, but the card must never render an unreadable response as healthy
+// payloads, but the row must never render an unreadable response as healthy
 // even if it reaches the browser some other way.
 const REQUIRED_METRIC_FIELDS = [
     ['system', 'uptime_seconds'],
@@ -38,6 +39,62 @@ function findMissingMetricFields(payload) {
         .map(([group, key]) => `${group}.${key}`);
 }
 
+// Returns a finite number or null, so every formatter below has one thing to
+// branch on instead of juggling undefined / NaN / numeric strings.
+function toNumber(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+}
+
+function formatUsage(used, total, unit = 'GB') {
+    const u = toNumber(used);
+    const t = toNumber(total);
+    if (u === null || t === null) return EM_DASH;
+    return `${u.toFixed(1)} / ${t.toFixed(1)} ${unit}`;
+}
+
+function formatUptime(seconds) {
+    const total = toNumber(seconds);
+    if (total === null) return EM_DASH;
+
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    if (days > 0) return `${days}d ${hours}h`;
+
+    const minutes = Math.floor((total % 3600) / 60);
+    return `${hours}h ${minutes}m`;
+}
+
+// Not every platform reports a load average — Windows agents send nulls — so an
+// absent reading is rendered as absent rather than as zero.
+function formatLoad(load) {
+    if (!load) return EM_DASH;
+    const values = ['1min', '5min', '15min'].map((key) => toNumber(load[key]));
+    if (values.some((value) => value === null)) return EM_DASH;
+    return values.map((value) => value.toFixed(2)).join('  ');
+}
+
+function formatCpuDetail(cpu) {
+    const parts = [];
+    const cores = toNumber(cpu?.count);
+    if (cores !== null) parts.push(`${cores} ${cores === 1 ? 'core' : 'cores'}`);
+
+    const mhz = toNumber(cpu?.frequency_mhz);
+    if (mhz !== null && mhz > 0) parts.push(`${(mhz / 1000).toFixed(1)} GHz`);
+
+    return parts.length > 0 ? parts.join(' · ') : EM_DASH;
+}
+
+function formatThroughput(network) {
+    const interfaces = Object.values(network || {});
+    if (interfaces.length === 0 || interfaces[0]?.error) return EM_DASH;
+
+    const sent = interfaces.reduce((sum, i) => sum + (toNumber(i.sent_mbps) ?? 0), 0);
+    const recv = interfaces.reduce((sum, i) => sum + (toNumber(i.recv_mbps) ?? 0), 0);
+    return `↑ ${sent.toFixed(1)}  ↓ ${recv.toFixed(1)} Mbps`;
+}
+
 class ServerMonitor {
     constructor() {
         this.servers = new Map();
@@ -48,6 +105,12 @@ class ServerMonitor {
         this.emptyState = document.getElementById('empty-state');
         this.cardTemplate = document.getElementById('server-card-template');
         this.toastContainer = document.getElementById('toast-container');
+        this.summary = {
+            total: document.querySelector('[data-summary="total"]'),
+            live: document.querySelector('[data-summary="live"]'),
+            degraded: document.querySelector('[data-summary="degraded"]'),
+            swept: document.querySelector('[data-summary="swept"]')
+        };
 
         this.addModal = document.getElementById('add-server-modal');
         this.addForm = document.getElementById('add-server-form');
@@ -69,7 +132,7 @@ class ServerMonitor {
        ------------------------------------------------------------------- */
 
     // The server list is inlined by the template, so the first paint already
-    // shows the right shell instead of flashing an empty grid.
+    // shows the right shell instead of flashing an empty list.
     readBootstrapServers() {
         const node = document.getElementById('bootstrap-servers');
         if (!node) return null;
@@ -108,14 +171,14 @@ class ServerMonitor {
         this.container.innerHTML = '';
         this.servers.clear();
 
-        servers.forEach((server) => this.registerServer(server));
+        servers.forEach((server, index) => this.registerServer(server, index));
 
         this.updateEmptyState();
         this.startMonitoring();
     }
 
-    registerServer(server) {
-        const card = this.createServerCard(server);
+    registerServer(server, index = 0) {
+        const card = this.createServerCard(server, index);
         this.container.appendChild(card);
         this.servers.set(server.id, { ...server, element: card });
         return card;
@@ -124,8 +187,33 @@ class ServerMonitor {
     updateEmptyState() {
         const isEmpty = this.servers.size === 0;
         this.emptyState.classList.toggle('hidden', !isEmpty);
-        this.emptyState.classList.toggle('flex', isEmpty);
         this.container.classList.toggle('hidden', isEmpty);
+        this.updateSummary();
+    }
+
+    /* ----------------------------------------------------------------------
+       Fleet summary
+       Derived from the rows themselves, so the totals can never disagree with
+       what is on screen.
+       ------------------------------------------------------------------- */
+
+    updateSummary() {
+        const statuses = Array.from(this.servers.values(), (s) => s.element.dataset.status);
+        const live = statuses.filter((status) => status === 'online').length;
+        const degraded = statuses.filter((status) => status === 'error' || status === 'invalid').length;
+
+        if (this.summary.total) this.summary.total.textContent = String(statuses.length);
+        if (this.summary.live) this.summary.live.textContent = String(live);
+        if (this.summary.degraded) {
+            this.summary.degraded.textContent = String(degraded);
+            this.summary.degraded.dataset.tone = degraded > 0 ? 'crit' : 'neutral';
+        }
+    }
+
+    markSweep() {
+        if (this.summary.swept) {
+            this.summary.swept.textContent = new Date().toLocaleTimeString();
+        }
     }
 
     /* ----------------------------------------------------------------------
@@ -235,22 +323,25 @@ class ServerMonitor {
     }
 
     /* ----------------------------------------------------------------------
-       Cards
+       Rows
        ------------------------------------------------------------------- */
 
-    createServerCard(server) {
+    createServerCard(server, index = 0) {
         if (!this.cardTemplate) {
             throw new Error('Missing #server-card-template in page');
         }
 
         const card = this.cardTemplate.content.firstElementChild.cloneNode(true);
         card.dataset.serverId = server.id;
+        // Drives the staggered reveal, so the fleet resolves top to bottom.
+        card.style.setProperty('--i', String(index));
         card.querySelector('[data-field="server-name"]').textContent = server.name;
         card.querySelector('[data-field="server-url"]').textContent = server.url;
-        card.querySelector('[data-action="remove-server"]')
-            .setAttribute('aria-label', `Remove ${server.name}`);
-        card.querySelector('[data-action="remove-server"]')
-            .addEventListener('click', () => this.removeServer(server.id));
+
+        const removeBtn = card.querySelector('[data-action="remove-server"]');
+        removeBtn.setAttribute('aria-label', `Remove ${server.name}`);
+        removeBtn.setAttribute('title', `Remove ${server.name}`);
+        removeBtn.addEventListener('click', () => this.removeServer(server.id));
 
         return card;
     }
@@ -282,7 +373,9 @@ class ServerMonitor {
 
     setStatus(serverId, status) {
         const server = this.servers.get(serverId);
-        if (server) server.element.dataset.status = status;
+        if (!server) return;
+        server.element.dataset.status = status;
+        this.updateSummary();
     }
 
     /* ----------------------------------------------------------------------
@@ -326,14 +419,19 @@ class ServerMonitor {
         const element = server.element;
         const field = (metric) => element.querySelector(`[data-metric="${metric}"]`);
 
-        const updateProgress = (metric, value) => {
+        const updateText = (metric, value) => {
+            const el = field(metric);
+            if (el) el.textContent = value ?? EM_DASH;
+        };
+
+        const updateGauge = (metric, value) => {
             const fill = field(`${metric}-fill`);
             const label = field(metric);
             if (!fill || !label) return;
 
-            const numeric = Number(value);
-            if (!Number.isFinite(numeric)) {
-                label.textContent = '--';
+            const numeric = toNumber(value);
+            if (numeric === null) {
+                label.textContent = 'n/a';
                 fill.style.width = '0%';
                 delete fill.dataset.level;
                 return;
@@ -342,83 +440,89 @@ class ServerMonitor {
             const percentage = Math.min(Math.max(numeric, 0), 100);
             fill.style.width = `${percentage}%`;
             label.textContent = `${percentage.toFixed(1)}%`;
-            // Threshold colours are applied via data-level and resolved from the
-            // active daisyUI theme in CSS, so they follow light/dark correctly.
+            // Thresholds resolve to theme colours in CSS via data-level, so they
+            // stay correct in both light and dark mode. 85% matches the redline
+            // drawn on the gauge.
             fill.dataset.level = percentage > 85 ? 'crit' : percentage > 60 ? 'warn' : 'ok';
         };
 
-        const updateText = (metric, value) => {
-            const el = field(metric);
-            if (el) el.textContent = value ?? '--';
-        };
+        updateGauge('cpu-percent', data.cpu?.percent);
+        updateText('cpu-detail', formatCpuDetail(data.cpu));
 
-        const uptimeSeconds = Number(data.system?.uptime_seconds);
-        if (Number.isFinite(uptimeSeconds)) {
-            const days = Math.floor(uptimeSeconds / 86400);
-            const hours = Math.floor((uptimeSeconds % 86400) / 3600);
-            updateText('uptime', `${days}d ${hours}h`);
-        }
+        updateGauge('mem-percent', data.memory?.percent);
+        updateText('mem-detail', formatUsage(data.memory?.used_gb, data.memory?.total_gb));
 
-        updateProgress('cpu-percent', data.cpu?.percent);
-        const load = data.cpu?.load_average;
-        if (load && load['1min'] !== null && load['1min'] !== undefined) {
-            updateText('load1', Number(load['1min']).toFixed(2));
-            updateText('load5', Number(load['5min']).toFixed(2));
-            updateText('load15', Number(load['15min']).toFixed(2));
-        }
+        updateGauge('disk-percent', data.disk?.percent);
+        updateText('disk-detail', formatUsage(data.disk?.used_gb, data.disk?.total_gb));
 
-        updateProgress('mem-percent', data.memory?.percent);
-        updateText('mem-used', data.memory?.used_gb);
-        updateText('mem-total', data.memory?.total_gb);
-
-        if (data.memory?.swap_percent !== undefined) {
-            updateProgress('swap-percent', data.memory.swap_percent);
-            updateText('swap-used', data.memory.swap_used_gb);
-            updateText('swap-total', data.memory.swap_total_gb);
-        }
-
-        updateProgress('disk-percent', data.disk?.percent);
-        updateText('disk-used', data.disk?.used_gb);
-        updateText('disk-total', data.disk?.total_gb);
-
-        const interfaces = Object.values(data.network || {});
-        if (interfaces.length > 0 && !interfaces[0].error) {
-            const sent = interfaces.reduce((sum, i) => sum + (Number(i.sent_mbps) || 0), 0);
-            const recv = interfaces.reduce((sum, i) => sum + (Number(i.recv_mbps) || 0), 0);
-            updateText('net_up', sent.toFixed(1));
-            updateText('net_down', recv.toFixed(1));
-        }
-
-        const gpuContainer = field('gpu-container');
-        const gpus = data.gpu?.available ? data.gpu.gpus ?? [] : [];
-        if (gpus.length > 0) {
-            gpuContainer.classList.remove('hidden');
-            const details = field('gpu-details');
-            details.textContent = '';
-            gpus.forEach((gpu) => {
-                const row = document.createElement('div');
-                row.className = 'rounded-lg bg-base-300/50 px-3 py-2 text-xs tabular-nums';
-                row.textContent =
-                    `${gpu.name} · Load ${Number(gpu.load).toFixed(1)}% · ` +
-                    `${gpu.temperature}°C · ` +
-                    `${(gpu.memory_used / 1024).toFixed(1)}/${(gpu.memory_total / 1024).toFixed(1)} GB`;
-                details.appendChild(row);
-            });
+        // A host with swap turned off reports a zero-byte pool; say so instead of
+        // drawing a reassuring empty gauge.
+        const swapTotal = toNumber(data.memory?.swap_total_gb);
+        if (swapTotal !== null && swapTotal === 0) {
+            updateGauge('swap-percent', 0);
+            updateText('swap-detail', 'disabled');
         } else {
-            gpuContainer.classList.add('hidden');
+            updateGauge('swap-percent', data.memory?.swap_percent);
+            updateText('swap-detail', formatUsage(data.memory?.swap_used_gb, data.memory?.swap_total_gb));
         }
+
+        updateText('load', formatLoad(data.cpu?.load_average));
+        updateText('net', formatThroughput(data.network));
+        updateText('uptime', formatUptime(data.system?.uptime_seconds));
+
+        this.renderGpus(element, data.gpu);
 
         updateText('last-update', new Date().toLocaleTimeString());
-        const wrap = element.querySelector('[data-metric="last-update-wrap"]');
+        const wrap = field('last-update-wrap');
         // Drop any tooltip left over from an earlier failure, otherwise a
         // recovered server keeps reporting a stale error on hover.
         if (wrap) wrap.removeAttribute('title');
         this.setStatus(serverId, 'online');
     }
 
-    // A failed poll must be visible on the card itself: the status flips away from
-    // "Live" and the ping stops, so stale numbers cannot read as fresh. `status` is
-    // "error" for an unreachable host and "invalid" when it answered with junk.
+    renderGpus(element, gpu) {
+        const container = element.querySelector('[data-metric="gpu-container"]');
+        const details = element.querySelector('[data-metric="gpu-details"]');
+        if (!container || !details) return;
+
+        const gpus = gpu?.available ? gpu.gpus ?? [] : [];
+        container.classList.toggle('hidden', gpus.length === 0);
+        details.textContent = '';
+
+        gpus.forEach((entry) => {
+            const chip = document.createElement('span');
+            chip.className = 'chip';
+
+            const name = document.createElement('span');
+            name.className = 'chip__name';
+            name.textContent = entry.name ?? 'GPU';
+            chip.appendChild(name);
+
+            const readings = [];
+            const load = toNumber(entry.load);
+            if (load !== null) readings.push(`${load.toFixed(0)}%`);
+            const temp = toNumber(entry.temperature);
+            if (temp !== null) readings.push(`${temp}°C`);
+            const usedMb = toNumber(entry.memory_used);
+            const totalMb = toNumber(entry.memory_total);
+            if (usedMb !== null && totalMb !== null) {
+                readings.push(`${(usedMb / 1024).toFixed(1)} / ${(totalMb / 1024).toFixed(1)} GB`);
+            }
+
+            if (readings.length > 0) {
+                const reading = document.createElement('span');
+                reading.textContent = readings.join(' · ');
+                chip.appendChild(reading);
+            }
+
+            details.appendChild(chip);
+        });
+    }
+
+    // A failed poll must be visible on the row itself: the status flips away from
+    // "Live" and the indicator stops breathing, so stale numbers cannot read as
+    // fresh. `status` is "error" for an unreachable host and "invalid" when it
+    // answered with junk.
     showError(serverId, message, status = 'error') {
         const server = this.servers.get(serverId);
         if (!server) return;
@@ -437,6 +541,7 @@ class ServerMonitor {
         this.inFlight = true;
         try {
             await Promise.all(Array.from(this.servers.keys(), (id) => this.refreshServer(id)));
+            this.markSweep();
         } finally {
             this.inFlight = false;
         }

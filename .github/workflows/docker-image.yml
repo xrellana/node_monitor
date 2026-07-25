@@ -7,6 +7,15 @@ on:
   push:
     branches:
       - master
+    # Files that cannot change the image. `.github` is deliberately absent:
+    # a workflow edit should still be exercised by a real run.
+    paths-ignore:
+      - '**.md'
+      - 'docker-compose.yml'
+      - 'deploy.sh'
+      - 'start.sh'
+      - '.gitignore'
+      - '.gitattributes'
   # Enables the "Run workflow" button on the Actions tab.
   workflow_dispatch:
 

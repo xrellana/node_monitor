@@ -25,6 +25,47 @@ async function mapWithConcurrency(items, concurrency, worker) {
   return results;
 }
 
+// The dashboard can only render a reading that carries these core fields. A URL
+// that answers 200 with something else (wrong endpoint, an error page that
+// happens to parse as JSON) must be reported as a failure rather than cached and
+// presented as a healthy server.
+const REQUIRED_METRIC_FIELDS = [
+  ['system', 'uptime_seconds'],
+  ['cpu', 'percent'],
+  ['memory', 'percent'],
+  ['disk', 'percent']
+];
+
+function isNumeric(value) {
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string' && value.trim() !== '') return Number.isFinite(Number(value));
+  return false;
+}
+
+function findMissingMetricFields(payload) {
+  const allFields = REQUIRED_METRIC_FIELDS.map(([group, key]) => `${group}.${key}`);
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return allFields;
+  }
+
+  return REQUIRED_METRIC_FIELDS
+    .filter(([group, key]) => {
+      const section = payload[group];
+      if (!section || typeof section !== 'object') return true;
+      return !isNumeric(section[key]);
+    })
+    .map(([group, key]) => `${group}.${key}`);
+}
+
+function invalidPayloadResult(serverId, missing, url) {
+  return {
+    serverId,
+    error: `Malformed metrics payload (missing or non-numeric: ${missing.join(', ')})`,
+    invalidPayload: true,
+    url
+  };
+}
+
 async function fetchMetrics(serverId) {
   const server = await db.getServerById(serverId);
   if (!server) {
@@ -33,6 +74,11 @@ async function fetchMetrics(serverId) {
 
   const cached = await db.getCachedMetrics(serverId, 1);
   if (cached) {
+    // Rows written before validation existed may still be malformed.
+    const missing = findMissingMetricFields(cached);
+    if (missing.length > 0) {
+      return invalidPayloadResult(serverId, missing, server.url);
+    }
     return { serverId, data: cached, cached: true };
   }
 
@@ -44,6 +90,13 @@ async function fetchMetrics(serverId) {
         'User-Agent': 'Server-Monitor-Backend/1.0'
       }
     });
+
+    const missing = findMissingMetricFields(response.data);
+    if (missing.length > 0) {
+      // Deliberately not cached: caching it would make the bad state persist
+      // across polls instead of being re-evaluated on the next request.
+      return invalidPayloadResult(serverId, missing, server.url);
+    }
 
     await db.cacheMetrics(serverId, response.data);
     return { serverId, data: response.data, cached: false };
@@ -64,6 +117,10 @@ router.get('/metrics/:serverId', async (req, res) => {
     const result = await fetchMetrics(req.params.serverId);
     if (result.error === 'Server not found') {
       return res.status(404).json({ error: result.error });
+    }
+    // Distinct from an unreachable host: the agent answered, its payload is unusable.
+    if (result.invalidPayload) {
+      return res.status(502).json({ error: result.error, reason: 'invalid_payload' });
     }
     if (result.error) {
       throw Object.assign(new Error(result.error), {
@@ -117,3 +174,4 @@ router.post('/metrics/batch', async (req, res) => {
 
 module.exports = router;
 module.exports.mapWithConcurrency = mapWithConcurrency;
+module.exports.findMissingMetricFields = findMissingMetricFields;

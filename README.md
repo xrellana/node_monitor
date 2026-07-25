@@ -1,6 +1,9 @@
-# Server Monitor
+# Node Monitor
 
 A modern, real-time server monitoring dashboard with backend API support. Monitor CPU, memory, disk, network, and GPU usage across multiple servers through a clean web interface.
+
+The frontend has no runtime CDN dependencies: Tailwind CSS and daisyUI are compiled
+into `public/css/app.css` at build time, so the dashboard works on an air-gapped host.
 
 ## 🚀 Quick Start
 
@@ -9,11 +12,8 @@ A modern, real-time server monitoring dashboard with backend API support. Monito
 
 ### Install and Run
 ```bash
-# Install dependencies
-npm install
-
-# Initialize database
-npm run init-db
+# Install dependencies, compile the stylesheet and initialize the database
+npm run setup
 
 # Start the server
 npm start
@@ -24,11 +24,19 @@ open http://localhost:3000
 
 ### Development Mode
 ```bash
-# Install dependencies and init database
-npm run setup
-
-# Start with auto-reload
+# Start with auto-reload (rebuilds the stylesheet first)
 npm run dev
+
+# In a second terminal, rebuild CSS on every template/script change
+npm run watch:css
+```
+
+### Frontend Build
+The stylesheet is generated from `src/css/app.css` by the Tailwind CLI. Rerun it after
+editing `views/*.ejs`, `public/js/*.js` or the CSS source:
+
+```bash
+npm run build:css   # writes public/css/app.css (minified)
 ```
 
 ### Configuration
@@ -74,7 +82,13 @@ server-monitor/
 │   └── metrics.js            # Metrics proxy API
 ├── views/
 │   └── index.ejs             # Server-side template
+├── src/
+│   └── css/
+│       └── app.css           # Tailwind + daisyUI source
 ├── public/
+│   ├── favicon.svg           # Tab icon
+│   ├── css/
+│   │   └── app.css           # Compiled stylesheet (npm run build:css)
 │   └── js/
 │       └── dashboard.js      # Frontend JavaScript
 ├── scripts/

@@ -24,7 +24,9 @@ app.get('/', async (req, res) => {
     res.render('index', { servers });
   } catch (error) {
     console.error('Error fetching servers:', error);
-    res.render('index', { servers: [] });
+    // null, not []: an empty array is a valid bootstrap payload and would make
+    // the client render "no servers yet" instead of retrying via /api/servers.
+    res.render('index', { servers: null });
   }
 });
 

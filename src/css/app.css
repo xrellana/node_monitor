@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+/* Scan the templates and client scripts so dynamically toggled classes survive. */
+@source "../../views";
+@source "../../public/js";
+
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+
+@theme {
+  /* Inter when the machine has it, otherwise fall back to native UI fonts.
+     Keeping this local means the dashboard renders correctly on an air-gapped host. */
+  --font-sans: "Inter", "Inter var", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+}
+
+/* ---------------------------------------------------------------------------
+   Metric blocks
+   Each metric is a label/value row, a progress track, and a detail sub-line.
+   ------------------------------------------------------------------------ */
+
+.metric-label {
+  @apply text-xs font-semibold uppercase tracking-wide text-base-content/60;
+}
+
+.metric-value {
+  @apply text-sm font-bold tabular-nums text-base-content;
+}
+
+.metric-sub {
+  @apply text-xs tabular-nums text-base-content/60;
+}
+
+.progress-track {
+  @apply h-1.5 w-full overflow-hidden rounded-full bg-base-300;
+}
+
+.progress-fill {
+  @apply h-full rounded-full transition-[width,background-color] duration-500 ease-out;
+  width: 0;
+  background-color: var(--color-base-content);
+  opacity: 0.25;
+}
+
+/* Threshold colours come from the active daisyUI theme rather than hard-coded
+   hex values, so they stay correct in both light and dark mode. */
+.progress-fill[data-level] {
+  opacity: 1;
+}
+
+.progress-fill[data-level="ok"] {
+  background-color: var(--color-success);
+}
+
+.progress-fill[data-level="warn"] {
+  background-color: var(--color-warning);
+}
+
+.progress-fill[data-level="crit"] {
+  background-color: var(--color-error);
+}
+
+/* ---------------------------------------------------------------------------
+   Per-server connection status
+   A single data-status attribute on the card drives dot colour, label and the
+   live ping, so a stale card can never look healthy.
+   ------------------------------------------------------------------------ */
+
+.status-dot {
+  @apply relative flex h-2 w-2 rounded-full;
+  background-color: var(--color-base-content);
+}
+
+.status-ping {
+  @apply absolute inline-flex h-full w-full rounded-full opacity-75;
+  background-color: inherit;
+}
+
+.server-card[data-status="pending"] .status-dot {
+  background-color: var(--color-warning);
+}
+
+.server-card[data-status="online"] .status-dot {
+  background-color: var(--color-success);
+}
+
+.server-card[data-status="error"] .status-dot {
+  background-color: var(--color-error);
+}
+
+/* Reachable but answering with something the dashboard cannot read. Amber
+   rather than red: the host is up, its endpoint or agent is misconfigured. */
+.server-card[data-status="invalid"] .status-dot {
+  background-color: var(--color-warning);
+}
+
+/* Only a genuinely live card animates. */
+.server-card[data-status="online"] .status-ping {
+  animation: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.server-card[data-status="error"] {
+  border-color: color-mix(in oklab, var(--color-error) 45%, transparent);
+}
+
+.server-card[data-status="error"] .status-label {
+  color: var(--color-error);
+}
+
+.server-card[data-status="invalid"] {
+  border-color: color-mix(in oklab, var(--color-warning) 45%, transparent);
+}
+
+.server-card[data-status="invalid"] .status-label {
+  color: var(--color-warning);
+}
+
+/* Show exactly one status label per state. */
+.status-label[data-when] {
+  display: none;
+}
+
+.server-card[data-status="pending"] .status-label[data-when="pending"],
+.server-card[data-status="online"] .status-label[data-when="online"],
+.server-card[data-status="error"] .status-label[data-when="error"],
+.server-card[data-status="invalid"] .status-label[data-when="invalid"] {
+  display: inline;
+}
+
+/* Dim unresolved readings so "--" never reads as a real measurement. */
+.server-card[data-status="pending"] .metric-value,
+.server-card[data-status="pending"] .metric-sub {
+  @apply animate-pulse;
+}
+
+/* ---------------------------------------------------------------------------
+   Ambient background
+   ------------------------------------------------------------------------ */
+
+.ambient-blob {
+  @apply pointer-events-none absolute rounded-full;
+  filter: blur(90px);
+  will-change: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   Motion preferences
+   ------------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .server-card:hover {
+    transform: none;
+  }
+}
